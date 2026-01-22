@@ -289,53 +289,57 @@ def ask_about_code(repository: str, question: str):
             "search_terms_tried": extract_search_terms(question)
         }
 
-    # Build response with locations only (no code fetching!)
-    # Claude will decide which files to read using read_code tool
+    # Build response with code snippets (fetch top 3 automatically)
     response = {
         "question": question,
         "repository": repository,
         "matches_found": len(matches),
-        "matches": []
+        "relevant_code": []
     }
 
     if DEBUG_SEARCH:
-        logger.info(f"📋 [RESULT] Returning {len(matches)} matches (locations only, no code fetching)")
+        logger.info(f"📋 [RESULT] Fetching code snippets for top 3 matches...")
 
-    # Return all matches with locations and confidence
-    for i, match in enumerate(matches, 1):
-        response["matches"].append({
+    # Get code snippets for top 3 matches
+    for i, match in enumerate(matches[:3], 1):
+        snippet_start = time.time()
+        if DEBUG_SEARCH:
+            logger.info(f"  📥 [{i}/3] Fetching {match['file']}:{match['line']} ({match['name']})...")
+
+        code_snippet = read_code_snippet(
+            repository,
+            match["file"],
+            match["line"],
+            context_lines=8
+        )
+
+        snippet_elapsed = time.time() - snippet_start
+        if DEBUG_PERF:
+            logger.info(f"  ✅ [{i}/3] Fetched in {snippet_elapsed:.3f}s")
+
+        response["relevant_code"].append({
             "rank": i,
             "type": match["type"],
             "name": match["name"],
             "file": match["file"],
             "line": match["line"],
             "relevance_score": match["relevance"],
-            "confidence": match["confidence"],
+            "confidence": match["confidence"],  # Keep confidence scores!
+            "code_snippet": code_snippet,
             "details": {
                 "params": match.get("params"),
                 "methods": match.get("methods")
             }
         })
 
-    # Build summary with top matches
+    # Build summary
     top_match = matches[0]
-    top_3_names = [f"{m['name']} ({m['confidence']['level']} confidence)" for m in matches[:3]]
-
     response["summary"] = (
-        f"Found {len(matches)} relevant code locations matching your question.\n\n"
-        f"Top matches:\n"
-        f"{''.join([f'  {i}. {name}\\n' for i, name in enumerate(top_3_names, 1)])}\n"
-        f"Use the read_code() tool to examine specific implementations."
+        f"Found {len(matches)} relevant code locations. "
+        f"The most relevant is '{top_match['name']}' ({top_match['type']}) "
+        f"in {top_match['file']}:{top_match['line']} "
+        f"(confidence: {top_match['confidence']['level']})."
     )
-
-    response["next_steps"] = {
-        "recommended_action": "read_code",
-        "suggested_files": [
-            f"{match['file']} (line {match['line']}: {match['name']})"
-            for match in matches[:3]
-        ],
-        "note": "Read one or more files above to understand the implementation"
-    }
 
     # Calculate context size (how much data we're returning to Claude)
     import json as json_module
@@ -357,9 +361,9 @@ def ask_about_code(repository: str, question: str):
     }
 
     if DEBUG_PERF:
-        logger.info(f"⏱️  [PERF] Total time: {total_elapsed:.3f}s (pure search, no GitHub fetching)")
+        github_time = total_elapsed - search_elapsed
+        logger.info(f"⏱️  [PERF] Total time: {total_elapsed:.3f}s (search: {search_elapsed:.3f}s, github: {github_time:.3f}s)")
         logger.info(f"📊 [CONTEXT] Response size: {response_chars:,} chars ≈ {estimated_tokens:,} tokens for Claude to process")
-        logger.info(f"🚀 [OPTIMIZATION] Returning locations only - Claude will decide what to read")
 
     # Add exploration suggestions
     response["explore_further"] = []
