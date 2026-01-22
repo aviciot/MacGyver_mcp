@@ -21,12 +21,12 @@ macgyver:
     # Example: Full access (analyze + fix)
     - repository: "aviciot/mcp_db_performance"
       permissions: "full"
-      github_token: "YOUR_GITHUB_TOKEN_HERE"  # Token with WRITE access
+      github_token: "${GITHUB_TOKEN}"  # Token with WRITE access (from .env)
       description: "MCP Db perofrmance project"
-    
+
     - repository: "aviciot/template_mcp"
       permissions: "analyze_only"
-      github_token:
+      github_token: "${GITHUB_READONLY_TOKEN}"  # Token with READ access (from .env)
       description: "Template MCP"
 
     # Example: Read-only (analyze only)

@@ -9,3 +9,8 @@ env/
 venv/
 *.log
 .DS_Store
+
+# Sensitive configuration files
+server/config/settings.yaml
+*.db
+query_history.db
