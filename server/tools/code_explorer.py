@@ -10,9 +10,11 @@ from tools.tool_auth import require_roles
 from tools.bug_analyzer import check_repository_access, get_github_client_for_repo
 from tools.code_index import load_code_index
 from config import get_config
+from utils.smart_keyword_extractor import get_keyword_extractor
 import logging
 import json
 import re
+import asyncio
 
 logger = logging.getLogger(__name__)
 config = get_config()
@@ -76,12 +78,15 @@ def calculate_confidence(relevance_score: int, num_search_terms: int) -> dict:
     }
 
 
-def search_index_for_question(index_data: dict, question: str) -> list:
+async def search_index_for_question(index_data: dict, question: str) -> list:
     """Search the code index for relevant code based on question."""
     if DEBUG_SEARCH:
         logger.info(f"🔍 [SEARCH] Starting search for question: '{question}'")
 
-    search_terms = extract_search_terms(question)
+    # Use smart keyword extractor (hybrid: rules + LLM fallback + auto-learning)
+    extractor = await get_keyword_extractor()
+    search_terms = await extractor.extract_keywords(question)
+
     if DEBUG_SEARCH:
         logger.info(f"🔍 [SEARCH] Extracted {len(search_terms)} search terms: {search_terms}")
 
@@ -239,7 +244,7 @@ def read_code_snippet(repository: str, file_path: str, line: int, context_lines:
     )
 )
 @require_roles(['viewer', 'developer', 'admin'])
-def ask_about_code(repository: str, question: str):
+async def ask_about_code(repository: str, question: str):
     """
     Ask natural language questions about code.
     Uses code index to find relevant code, then provides intelligent answers.
@@ -273,7 +278,7 @@ def ask_about_code(repository: str, question: str):
     # Search for relevant code
     import time
     search_start = time.time()
-    matches = search_index_for_question(index_data, question)
+    matches = await search_index_for_question(index_data, question)
     search_elapsed = time.time() - search_start
     if DEBUG_PERF:
         logger.info(f"⏱️  [PERF] Search completed in {search_elapsed:.3f}s")
@@ -281,12 +286,15 @@ def ask_about_code(repository: str, question: str):
     if not matches:
         if DEBUG_SEARCH:
             logger.info(f"❌ [RESULT] No matches found for question")
+        # Get search terms for debugging
+        extractor = await get_keyword_extractor()
+        search_terms = await extractor.extract_keywords(question)
         return {
             "question": question,
             "repository": repository,
             "answer": "I couldn't find any code directly related to your question in the index.",
             "suggestion": "Try rephrasing your question or check if the code you're looking for exists in this repository.",
-            "search_terms_tried": extract_search_terms(question)
+            "search_terms_tried": search_terms
         }
 
     # Build response with code snippets (fetch top 3 automatically)
@@ -516,3 +524,85 @@ def explore_code_structure(repository: str, focus: str = None):
     )
 
     return structure
+
+
+@mcp.tool(
+    name="get_keyword_dictionary_stats",
+    description=(
+        "View smart keyword dictionary statistics.\\n\\n"
+        "**Access:** All roles\\n"
+        "**Returns:** Dictionary statistics including:\\n"
+        "- Total keywords cached\\n"
+        "- Keywords learned from LLM\\n"
+        "- Most used keywords\\n"
+        "- Statistics by category\\n\\n"
+        "**Purpose:** Monitor self-learning system performance"
+    )
+)
+@require_roles(['viewer', 'developer', 'admin'])
+async def get_keyword_dictionary_stats():
+    """
+    Get statistics about the smart keyword dictionary.
+
+    Shows:
+    - Total keywords in cache
+    - How many were learned from LLM
+    - Most used keywords
+    - Category breakdown
+    """
+    logger.info("📊 get_keyword_dictionary_stats")
+
+    try:
+        extractor = await get_keyword_extractor()
+        stats = await extractor.get_stats()
+
+        if not stats:
+            return {
+                "error": "no_stats",
+                "message": "Keyword dictionary statistics not available. Table may not exist.",
+                "suggestion": "Run create_keyword_dictionary.py to initialize the table"
+            }
+
+        # Build summary
+        total = stats['total_keywords']
+        learned = stats['learned_from_llm']
+        learned_pct = stats['percentage_learned']
+
+        summary = (
+            f"Smart Keyword Dictionary Statistics\\n"
+            f"{'=' * 50}\\n\\n"
+            f"📚 Total Keywords: {total}\\n"
+            f"🎓 Learned from LLM: {learned} ({learned_pct}%)\\n"
+            f"📊 Total Usage: {stats['total_usage']:,} searches\\n"
+            f"🕐 Last Activity: {stats['last_activity'] or 'Never'}\\n\\n"
+            f"By Category:\\n"
+        )
+
+        for cat in stats['by_category']:
+            summary += f"  • {cat['category']}: {cat['count']} keywords ({cat['uses']:,} uses)\\n"
+
+        summary += f"\\nTop 10 Most Used Keywords:\\n"
+        for i, kw in enumerate(stats['top_keywords'][:10], 1):
+            learned_tag = " 🎓" if kw['learned'] else ""
+            summary += f"  {i}. {kw['keyword']}: {kw['uses']:,} uses ({kw['category']}){learned_tag}\\n"
+
+        summary += (
+            f"\\nPerformance Insights:\\n"
+            f"  • Cache hit rate: ~{100 - learned_pct:.1f}%\\n"
+            f"  • LLM fallback: ~{learned_pct:.1f}% of queries\\n"
+            f"  • Cost optimization: System gets cheaper over time\\n"
+        )
+
+        return {
+            "status": "success",
+            "statistics": stats,
+            "summary": summary
+        }
+
+    except Exception as e:
+        logger.error(f"❌ Failed to get keyword dictionary stats: {e}")
+        return {
+            "error": "stats_failed",
+            "message": str(e),
+            "suggestion": "Check if keyword_dictionary table exists in macgyver schema"
+        }

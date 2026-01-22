@@ -176,25 +176,33 @@ async def init_knowledge_db():
 @asynccontextmanager
 async def lifespan(app):
     """Application lifespan manager - runs on startup and shutdown."""
-    # Startup: Initialize Knowledge DB
-    # NOTE: MacGyver doesn't use knowledge_db - it was template leftover
-    # MacGyver has its own dedicated tables in macgyver schema:
-    #   - bug_analyses, fix_attempts, repositories, code_index, etc.
-    # try:
-    #     await init_knowledge_db()
-    # except Exception as e:
-    #     logger.error(f"❌ MCP knowledge DB initialization failed: {e}", exc_info=True)
-    #     logger.warning("⚠️  Continuing without knowledge DB (admin features may not work)")
+    # Startup: Initialize Keyword Dictionary Cache
+    try:
+        from utils.smart_keyword_extractor import get_keyword_extractor
+        logger.info("🔄 Initializing smart keyword dictionary...")
+        extractor = await get_keyword_extractor()
+        logger.info(f"✅ Keyword dictionary cached: {len(extractor.tech_terms)} terms loaded")
+
+        # Get stats
+        stats = await extractor.get_stats()
+        if stats:
+            learned = stats.get('learned_from_llm', 0)
+            logger.info(f"   📚 Total keywords: {stats.get('total_keywords', 0)}")
+            logger.info(f"   🎓 Learned from LLM: {learned} ({stats.get('percentage_learned', 0)}%)")
+    except Exception as e:
+        logger.warning(f"⚠️  Keyword dictionary initialization failed: {e}")
+        logger.warning("   Continuing without keyword cache (will use LLM fallback)")
 
     yield
 
-    # Shutdown: Cleanup Knowledge DB (disabled - not used by MacGyver)
-    # try:
-    #     from knowledge_db import cleanup_knowledge_db
-    #     await cleanup_knowledge_db()
-    #     logger.info("✅ Knowledge DB cleanup complete")
-    # except Exception as e:
-    #     logger.error(f"⚠️  Error during Knowledge DB cleanup: {e}")
+    # Shutdown: Close keyword extractor DB pool
+    try:
+        from utils.smart_keyword_extractor import get_keyword_extractor
+        extractor = await get_keyword_extractor()
+        await extractor.close()
+        logger.info("✅ Keyword extractor cleanup complete")
+    except Exception as e:
+        logger.debug(f"Keyword extractor cleanup error: {e}")
 
 # Get FastMCP HTTP app
 mcp_http_app = mcp.http_app()
