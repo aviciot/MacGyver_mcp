@@ -28,16 +28,10 @@ class Config:
             config_path: Path to settings.yaml file. If None, uses default location.
         """
         if config_path is None:
-            # Check for environment-specific config
-            env = os.getenv('ENV', 'default')
-            if env == 'dev':
-                config_file = 'settings.dev.yaml'
-            elif env == 'prod':
-                config_file = 'settings.prod.yaml'
-            else:
-                config_file = 'settings.yaml'
-            
-            # Default path: server/config/settings.yaml (or env-specific)
+            # ALWAYS use settings.yaml - no dev/prod nonsense
+            config_file = 'settings.yaml'
+
+            # Default path: server/config/settings.yaml
             config_path = Path(__file__).parent / "config" / config_file
         
         self.config_path = Path(config_path)
@@ -126,6 +120,40 @@ class Config:
     def get_feedback_config(self) -> Dict[str, Any]:
         """Get complete feedback configuration"""
         return self.get('feedback', {})
+
+    def get_postgresql_config(self) -> Dict[str, Any]:
+        """Get PostgreSQL configuration for knowledge DB"""
+        # Get values from environment first, then config, then defaults
+        host = os.getenv('POSTGRES_HOST') or 'localhost'
+        port = int(os.getenv('POSTGRES_PORT', '5432'))
+        database = os.getenv('POSTGRES_DB') or 'postgres'
+        user = os.getenv('POSTGRES_USER') or 'postgres'
+        password = os.getenv('POSTGRES_PASSWORD', '')
+        schema = os.getenv('POSTGRES_SCHEMA') or 'public'
+
+        return {
+            "host": host,
+            "port": port,
+            "database": database,
+            "user": user,
+            "password": password,
+            "schema": schema,
+            "pool": {
+                "min_size": self.get('database.pool_size', 10),
+                "max_size": self.get('database.max_overflow', 20)
+            },
+            "cache_ttl": {
+                "table_knowledge": 7,
+                "relationships": 30,
+                "query_explanations": 30
+            },
+            "error_handling": {
+                "log_all_errors": True,
+                "retry_attempts": 3,
+                "retry_delay_seconds": 2,
+                "raise_on_connection_failure": False
+            }
+        }
 
     def reload(self):
         """Reload configuration from file"""

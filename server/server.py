@@ -92,6 +92,15 @@ auth_enabled = config.is_authentication_enabled()
 auth_icon = "✅" if auth_enabled else "❌"
 logger.info(f"🔐 Authentication: {auth_icon} {'Enabled' if auth_enabled else 'Disabled'}")
 
+# Debug settings
+debug_config = config.get('debug', {})
+if debug_config:
+    logger.info("🐛 Debug Settings:")
+    logger.info(f"   trace_code_search: {debug_config.get('trace_code_search', False)}")
+    logger.info(f"   trace_performance: {debug_config.get('trace_performance', False)}")
+    logger.info(f"   trace_github_api: {debug_config.get('trace_github_api', False)}")
+    logger.info(f"   trace_indexing: {debug_config.get('trace_indexing', False)}")
+
 logger.info("-" * 80)
 
 # ========================================
@@ -117,6 +126,10 @@ os.environ["PYTHONUNBUFFERED"] = "1"
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 from contextlib import asynccontextmanager
+
+# MacGyver authentication imports
+from auth_middleware import get_auth_middleware
+from tools.tool_auth import set_current_user
 
 # Knowledge DB initialization
 async def init_knowledge_db():
@@ -164,21 +177,24 @@ async def init_knowledge_db():
 async def lifespan(app):
     """Application lifespan manager - runs on startup and shutdown."""
     # Startup: Initialize Knowledge DB
-    try:
-        await init_knowledge_db()
-    except Exception as e:
-        logger.error(f"❌ MCP knowledge DB initialization failed: {e}", exc_info=True)
-        logger.warning("⚠️  Continuing without knowledge DB (admin features may not work)")
+    # NOTE: MacGyver doesn't use knowledge_db - it was template leftover
+    # MacGyver has its own dedicated tables in macgyver schema:
+    #   - bug_analyses, fix_attempts, repositories, code_index, etc.
+    # try:
+    #     await init_knowledge_db()
+    # except Exception as e:
+    #     logger.error(f"❌ MCP knowledge DB initialization failed: {e}", exc_info=True)
+    #     logger.warning("⚠️  Continuing without knowledge DB (admin features may not work)")
 
     yield
 
-    # Shutdown: Cleanup Knowledge DB
-    try:
-        from knowledge_db import cleanup_knowledge_db
-        await cleanup_knowledge_db()
-        logger.info("✅ Knowledge DB cleanup complete")
-    except Exception as e:
-        logger.error(f"⚠️  Error during Knowledge DB cleanup: {e}")
+    # Shutdown: Cleanup Knowledge DB (disabled - not used by MacGyver)
+    # try:
+    #     from knowledge_db import cleanup_knowledge_db
+    #     await cleanup_knowledge_db()
+    #     logger.info("✅ Knowledge DB cleanup complete")
+    # except Exception as e:
+    #     logger.error(f"⚠️  Error during Knowledge DB cleanup: {e}")
 
 # Get FastMCP HTTP app
 mcp_http_app = mcp.http_app()
@@ -197,115 +213,70 @@ app = Starlette(lifespan=combined_lifespan)
 
 
 # ========================================
-# AUTHENTICATION MIDDLEWARE
+# MACGYVER AUTHENTICATION MIDDLEWARE
 # ========================================
-class AuthenticationMiddleware(BaseHTTPMiddleware):
-    """Authentication middleware - validates Bearer token"""
+class MacGyverAuthMiddleware(BaseHTTPMiddleware):
+    """
+    MacGyver authentication middleware.
+    Validates API token and sets user context with role.
+    """
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.auth = get_auth_middleware()
 
     async def dispatch(self, request, call_next):
         # Skip auth for health check and info endpoints
-        if request.url.path in ["/healthz", "/health", "/version", "/_info"]:
+        if request.url.path in ["/healthz", "/health", "/health/deep", "/version", "/_info"]:
             return await call_next(request)
 
         # Check if authentication is enabled
-        if not config.is_authentication_enabled():
+        if not config.get('security.authentication.enabled', False):
             logger.debug("Authentication disabled - allowing request")
             return await call_next(request)
 
         # Extract token from Authorization header
         auth_header = request.headers.get("Authorization")
         if not auth_header:
-            logger.warning("Missing Authorization header")
+            logger.warning("❌ Missing Authorization header")
             return JSONResponse(
-                {"error": "Missing Authorization header"},
+                {"error": "missing_auth", "message": "Authorization header required"},
                 status_code=401
             )
 
-        # Validate Bearer token format
-        if not auth_header.startswith("Bearer "):
-            logger.warning("Invalid Authorization header format")
-            return JSONResponse(
-                {"error": "Invalid Authorization header format. Use: Bearer <token>"},
-                status_code=401
-            )
+        # Support both "Bearer TOKEN" and "TOKEN" formats
+        token = auth_header
+        if auth_header.startswith("Bearer "):
+            token = auth_header[7:]
 
-        # Extract and validate token
-        token = auth_header[7:]  # Remove "Bearer " prefix
-        expected_token = config.get_auth_token()
-
-        if token != expected_token:
-            logger.warning("Invalid authentication token")
+        # Authenticate token
+        user_info = self.auth.authenticate(token)
+        if not user_info:
+            logger.warning(f"❌ Invalid token: {token[:10]}...")
             return JSONResponse(
-                {"error": "Invalid authentication token"},
+                {"error": "invalid_token", "message": "Invalid API token"},
                 status_code=403
             )
 
-        # Token valid - proceed
-        logger.debug("Authentication successful")
-        return await call_next(request)
+        # Set user context for this request
+        set_current_user(user_info)
+
+        # Log authenticated request
+        logger.info(
+            f"✅ {user_info['name']} (role: {user_info['role']}) → {request.url.path}"
+        )
+
+        # Process request
+        response = await call_next(request)
+        return response
 
 
-# ========================================
-# SESSION CONTEXT MIDDLEWARE (for Feedback System)
-# ========================================
-class SessionContextMiddleware(BaseHTTPMiddleware):
-    """
-    Sets session and client context variables for feedback tracking.
-
-    Only active when feedback system is enabled in settings.yaml.
-    Extracts session ID from request headers and sets context variables
-    for use in feedback tools.
-    """
-
-    async def dispatch(self, request, call_next):
-        # Only activate if feedback system is enabled
-        if not config.is_feedback_enabled():
-            return await call_next(request)
-
-        try:
-            # Import here to avoid circular dependency
-            from tools.feedback_context import set_request_context
-
-            # Extract session ID from headers (if provided by MCP client)
-            session_id = request.headers.get("X-Session-ID") or request.headers.get("X-Request-ID")
-
-            # If no session ID provided, generate one from connection info
-            if not session_id:
-                import uuid
-                session_id = str(uuid.uuid4())
-
-            # Extract client ID (from auth token or default)
-            client_id = "anonymous"
-            auth_header = request.headers.get("Authorization", "")
-            if auth_header.startswith("Bearer "):
-                # In production, you'd decode the token to get actual client_id
-                # For now, use a hash of the token as client_id
-                import hashlib
-                token = auth_header[7:]
-                client_id = hashlib.md5(token.encode()).hexdigest()[:16]
-
-            # Set context for this request
-            set_request_context(
-                session_id=session_id,
-                user_id=client_id,
-                client_id=client_id
-            )
-
-        except Exception as e:
-            logger.warning(f"Failed to set session context: {e}")
-
-        return await call_next(request)
-
-
-# Add authentication middleware if enabled
-if config.is_authentication_enabled():
-    app.add_middleware(AuthenticationMiddleware)
-    logger.info("Authentication middleware enabled")
-
-# Add session context middleware (for feedback system)
-if config.is_feedback_enabled():
-    app.add_middleware(SessionContextMiddleware)
-    logger.info("Session context middleware enabled (feedback system active)")
+# Add MacGyver auth middleware if enabled
+if config.get('security.authentication.enabled', False):
+    app.add_middleware(MacGyverAuthMiddleware)
+    logger.info("✅ MacGyver authentication middleware enabled")
+else:
+    logger.warning("⚠️  MacGyver authentication middleware DISABLED")
 
 # Add request logging middleware
 from utils.request_logging import RequestLoggingMiddleware

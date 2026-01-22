@@ -1,156 +1,139 @@
-# Template MCP Server
+# MacGyver MCP 🛠️
 
-> **🎯 Purpose**: Production-ready base template for building MCP (Model Context Protocol) servers using FastMCP 2.x
-> 
-> **👥 Audience**: Developers creating new MCP servers, LLMs assisting with MCP development
->
-> **📖 Complete Specification**: See [SPEC.md](SPEC.md) for detailed patterns and rules
+> Autonomous GitHub bug-fixing assistant with role-based access control
 
----
+MacGyver is an MCP (Model Context Protocol) server that analyzes GitHub issues, determines fixability, and (in future phases) autonomously creates pull requests to fix bugs with human oversight.
 
-## 📋 Table of Contents
-
-- [What is This?](#what-is-this)
-- [Features](#features)
-- [Quick Start](#quick-start)
-- [Project Structure](#project-structure)
-- [Creating Your MCP](#creating-your-mcp)
-- [Knowledge Base Setup](#knowledge-base-setup)
-- [Feedback System (Optional)](#feedback-system-optional)
-- [Traefik Gateway Integration](#traefik-gateway-integration)
-- [Development Guide](#development-guide)
-- [Testing](#testing)
-- [Deployment](#deployment)
-- [For LLMs](#for-llms)
+**Current Version**: 0.3.0 (Phase 1 Complete)
 
 ---
 
-## 🎯 What is This?
+## 🎯 What is MacGyver?
 
-This is a **template repository** for creating MCP servers. It includes:
+MacGyver is your AI assistant for GitHub issue management:
 
-✅ **Hot-reload capable server.py** - Never manually restart during development  
-✅ **Auto-discovery** - Tools/resources/prompts automatically loaded  
-✅ **Structured logging** - Correlation IDs, request tracking, JSON output  
-✅ **Knowledge base system** - Built-in help tools for LLM consumption  
-✅ **Traefik-ready** - Optional gateway integration (commented labels)  
-✅ **Production patterns** - Auth, rate limiting, health checks, graceful shutdown  
-
-### 🔑 Key Principle
-
-**Use core files as base templates** (server.py, mcp_app.py, config.py). These provide:
-- Hot reload functionality
-- Auto-discovery of tools
-- Structured logging
-- Request tracking
-
-💡 **Modify them if you need to**, but they work well out-of-the-box for most cases.
-
-**Always customize these**:
-- `server/config/settings.yaml` - Your configuration
-- `server/tools/*.py` - Your tools
-- `server/knowledge_base/*.md` - Your documentation
-- `docker-compose.yml` labels - Traefik if needed
+- **Smart Triage**: Analyzes issues to determine if they're fixable, trash, or too complex
+- **Quality Scoring**: Rates issue quality (1-10) based on clarity, detail, and structure
+- **Complexity Assessment**: Evaluates technical complexity (1-10) from simple typos to architectural changes
+- **Repository Whitelisting**: Fine-grained control over which repositories MacGyver can access
+- **Permission Levels**: Analyze-only or full access (with autonomous fixing)
+- **Role-Based Access**: Three roles (viewer, developer, admin) with appropriate tool access
 
 ---
 
-## ✨ Features
+## ✨ Current Features (Phase 0-1 Complete)
 
-### Core Infrastructure
-- ✅ **FastMCP 2.x** - Latest framework with proper SSE/HTTP support
-- ✅ **Auto-Discovery** - Automatically loads all tools, resources, prompts
-- ✅ **Hot Reload** - Code changes detected, server reloads (uvicorn --reload)
-- ✅ **Request Logging** - Every request logged with correlation ID
-- ✅ **Error Handling** - Comprehensive patterns in all tools
+### Bug Analysis ✅
+- Fetches GitHub issues via API
+- Calculates quality score based on:
+  - Description clarity and length
+  - Code blocks and error messages
+  - Reproduction steps
+- Calculates complexity score based on:
+  - Issue labels and keywords
+  - Multi-file changes
+  - External dependencies
+- Makes decision: `fixable`, `trash`, or `too_complex`
+- Configurable quality and complexity thresholds
 
-### Configuration & Validation
-- ✅ **Config Validation** - Validates settings.yaml on startup (fail fast)
-- ✅ **Multi-Environment** - Separate configs for dev/prod
-- ✅ **Environment Variables** - .env support with template
+### Repository Management ✅
+- Repository whitelisting in YAML configuration
+- Two permission levels:
+  - `analyze_only` - Read and analyze only
+  - `full` - Analyze AND fix (requires GitHub token with write permissions)
+- Per-repository GitHub tokens for secure access
+- Tools to expose configuration: `list_allowed_repositories`, `check_repository_access`
 
-### Security & Operations
-- ✅ **Multiple Auth Methods** - Bearer token, API Key, Basic Auth
-- ✅ **Health Checks** - `/healthz` (simple) and `/health/deep` (thorough)
-- ✅ **Rate Limiting** - Optional middleware for API protection
-- ✅ **Graceful Shutdown** - Handles SIGINT/SIGTERM properly
+### Security & Access Control ✅
+- API key authentication
+- Three roles with different tool access:
+  - **Viewer**: Read-only (knowledge base, repository list)
+  - **Developer**: Analyze bugs and features
+  - **Admin**: Full access including bug fixes
+- Per-tool role restrictions via `@require_roles` decorator
+- Rate limiting (configurable per action)
 
-### Developer Experience
-- ✅ **Knowledge Base System** - Built-in help tools for documentation
-- ✅ **Testing Framework** - Pytest examples and patterns
-- ✅ **Database Template** - Connection pooling pattern included
-- ✅ **Structured Logging** - JSON or text format
-- ✅ **Docker Ready** - Complete Docker setup with health checks
-
-### Gateway Integration
-- ✅ **Traefik-Ready** - Commented labels for easy gateway setup
-- ✅ **Path-based Routing** - Each MCP gets /mcp-name prefix
-- ✅ **Health Check Integration** - Load balancer health checks
-
-### LLM Development
-- ✅ **Comprehensive SPEC.md** - Complete patterns for LLM-assisted development
-- ✅ **Template Files** - Knowledge base templates included
-- ✅ **Clear Structure** - Predictable organization for code generation
-
-### Optional Features
-- ✅ **Feedback System** - User feedback with GitHub integration (disabled by default)
-  - Interactive quality checking
-  - Multi-level rate limiting
-  - Admin dashboard for feedback management
-  - See [FEEDBACK_SETUP_GUIDE.md](FEEDBACK_SETUP_GUIDE.md) for setup
+### Infrastructure ✅
+- FastMCP 2.x with SSE/HTTP support
+- PostgreSQL with dedicated `macgyver` schema (6 tables, 2 views)
+- Docker containerization
+- Hot reload development mode
+- Comprehensive test suite (unit, integration, regression)
+- Health checks for monitoring
 
 ---
 
 ## 🚀 Quick Start
 
-### 1. Clone the Template
+### Prerequisites
+
+- Docker and Docker Compose
+- PostgreSQL database (included in docker-compose or use external)
+- GitHub personal access token (for analyzing issues)
+
+### 1. Clone and Setup
 
 ```bash
-git clone https://github.com/yourusername/template_mcp.git my-new-mcp
-cd my-new-mcp
-rm -rf .git  # Remove template git history
-git init     # Start fresh
-```
+git clone <repository-url> macgyver_mcp
+cd macgyver_mcp
 
-### 2. Set Up Environment
-
-```bash
 # Copy environment template
 cp .env.example .env
-
-# Edit configuration
-nano .env
 ```
 
-**Key variables to customize**:
+### 2. Configure Environment
+
+Edit `.env` and set your tokens:
+
 ```bash
-MCP_CONTAINER_NAME=my_mcp        # Docker container name
-MCP_NAME=my-mcp                   # Service name (used in paths)
-MCP_PORT=8100                     # External port
-AUTH_ENABLED=false                # Enable auth if needed
-USE_TRAEFIK=false                 # Set true if using gateway
+# Authentication (CHANGE THESE!)
+ADMIN_TOKEN=your_secure_admin_token_here
+DEV_TOKEN_1=your_secure_dev_token_here
+VIEWER_TOKEN=your_secure_viewer_token_here
+
+# GitHub API
+GITHUB_TOKEN=github_pat_YOUR_TOKEN_HERE
+
+# Database
+POSTGRES_HOST=localhost
+POSTGRES_PORT=5435
+POSTGRES_DB=omni
+POSTGRES_USER=macgyver
+POSTGRES_PASSWORD=macgyver
+POSTGRES_SCHEMA=macgyver
 ```
 
-### 3. Configure Your MCP
+### 3. Configure Repositories
 
-Edit `server/config/settings.yaml`:
+Edit `server/config/settings.yaml` to whitelist repositories:
 
 ```yaml
-mcp:
-  name: "My MCP Server"
-  version: "1.0.0"
-  description: "Description of what your MCP does"
+macgyver:
+  allowed_repositories:
+    # Full access - can analyze AND fix
+    - repository: "owner/repo-name"
+      permissions: "full"
+      github_token: "github_pat_11A5SKSNA0..."  # Token with write access
+      description: "Production repository"
 
-# Add your custom configuration sections
-database:
-  host: "localhost"
-  port: 5432
-  
-api:
-  endpoint: "https://api.example.com"
-  timeout: 30
+    # Analyze-only - read-only access
+    - repository: "owner/other-repo"
+      permissions: "analyze_only"
+      description: "Analysis only, no fixes"
+
+  filtering:
+    quality_threshold: 3.0      # Below this = trash
+    complexity_threshold: 7.0   # Above this = too complex
+
+  approval:
+    required: true              # Fixes require explicit approval
+
+  rate_limits:
+    fixes_per_hour: 5
+    analyses_per_hour: 20
 ```
 
-### 4. Run with Docker
+### 4. Start MacGyver
 
 ```bash
 # Build and start
@@ -159,678 +142,414 @@ docker-compose up -d
 # Check logs
 docker-compose logs -f
 
-# Check health
-curl http://localhost:8100/healthz
-```
-
-### 5. Verify It Works
-
-```bash
-# Simple health check
-curl http://localhost:8100/healthz
+# Verify health
+curl http://localhost:8200/healthz
 # Expected: OK
-
-# Deep health check
-curl http://localhost:8100/health/deep
-# Expected: JSON with detailed status
-
-# Version info
-curl http://localhost:8100/version
-# Expected: JSON with version, tools count, etc.
 ```
 
----
-
-## 📁 Project Structure
-
-```
-template_mcp/
-├── .env.example                      # Environment variables template
-├── .gitignore                        # Git ignore rules
-├── docker-compose.yml                # Docker Compose (Traefik-ready)
-├── Dockerfile                        # Container definition
-├── LICENSE                           # MIT License
-├── README.md                         # This file
-├── SPEC.md                          # ⭐ Technical spec for LLMs
-│
-└── server/                          # Python application
-    ├── __init__.py                  # Package marker
-    ├── server.py                    # ⭐ BASE TEMPLATE (modify if needed)
-    ├── mcp_app.py                   # ⭐ BASE TEMPLATE (modify if needed)
-    ├── config.py                    # ⭐ BASE TEMPLATE (modify if needed)
-    │
-    ├── config/                      # Configuration files
-    │   ├── settings.yaml            # 📝 CUSTOMIZE: Default config
-    │   ├── settings.dev.yaml        # 📝 CUSTOMIZE: Dev overrides
-    │   └── settings.prod.yaml       # 📝 CUSTOMIZE: Prod overrides
-    │
-    ├── knowledge_base/              # ⭐ Documentation for LLMs
-    │   ├── README.md                # Knowledge base guide
-    │   ├── _TEMPLATE_overview.md    # Template for overview
-    │   ├── _TEMPLATE_tool_doc.md    # Template for tool docs
-    │   └── tools/                   # Tool-specific documentation
-    │
-    ├── tools/                       # 📝 CUSTOMIZE: Your MCP tools
-    │   ├── __init__.py              
-    │   ├── help_tools.py            # Knowledge base access tools
-    │   └── example_tool.py          # Example (replace with yours)
-    │
-    ├── resources/                   # 📝 CUSTOMIZE: Your MCP resources
-    │   ├── __init__.py
-    │   └── example_resource.py      # Example (replace with yours)
-    │
-    ├── prompts/                     # 📝 CUSTOMIZE: Your MCP prompts
-    │   ├── __init__.py
-    │   └── example_prompt.py        # Example (replace with yours)
-    │
-    ├── db/                          # 📝 OPTIONAL: Database connectors
-    │   ├── __init__.py
-    │   └── connector.py             # Database connection template
-    │
-    └── utils/                       # 🔒 CORE UTILITIES (DON'T MODIFY)
-        ├── __init__.py
-        ├── import_utils.py          # Auto-discovery system
-        ├── config_validator.py      # Config validation
-        ├── request_logging.py       # Request logging middleware
-        └── rate_limiting.py         # Rate limiting (optional)
-```
-
-### File Legend
-- ⭐ **BASE TEMPLATE** - Use as foundation, modify if needed
-- 📝 **CUSTOMIZE** - Always edit these for your MCP
-- 🔒 **UTILITIES** - Helper functions, extend as needed
-
----
-
-## 🛠️ Creating Your MCP
-
-### Step 1: Set Up Knowledge Base
-
-The knowledge base provides LLM-accessible documentation:
+### 5. Run Tests
 
 ```bash
-cd server/knowledge_base
+# Run all tests
+docker exec macgyver_mcp python tests/run_tests.py
 
-# 1. Create overview
-cp _TEMPLATE_overview.md overview.md
-nano overview.md  # Customize all [CUSTOMIZE] sections
+# Run only regression tests (fast)
+docker exec macgyver_mcp python tests/run_tests.py --regression
 
-# 2. Create tool documentation (for each tool)
-cp _TEMPLATE_tool_doc.md tools/your_tool_name.md
-nano tools/your_tool_name.md  # Fill in tool details
+# Run integration tests (requires running server)
+docker exec macgyver_mcp python tests/run_tests.py --integration
 ```
 
-**What to document**:
-- `overview.md` - What your MCP does, when to use it
-- `workflows.md` - Step-by-step guides for common tasks
-- `architecture.md` - How it works internally (add Mermaid diagrams!)
-- `troubleshooting.md` - Common errors and solutions
-- `tools/tool_name.md` - Each tool's detailed documentation
+---
 
-### Step 2: Create Your Tools
+## 🔧 Usage
 
-```python
-# server/tools/my_first_tool.py
-from mcp_app import mcp
+### From Claude Desktop
 
-@mcp.tool(
-    name="my_first_tool",
-    description=(
-        "Clear description of what this tool does.\n\n"
-        "**Use when:** Describe the scenario\n"
-        "**Returns:** What the tool returns"
-    )
-)
-def my_first_tool(param1: str, param2: int = 10):
-    """Internal docstring for developers."""
-    
-    # Your tool logic here
-    result = do_something(param1, param2)
-    
-    return {
-        "status": "success",
-        "data": result,
-        "message": "Tool executed successfully"
+Add to your `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "macgyver": {
+      "url": "http://localhost:8200/mcp",
+      "headers": {
+        "Authorization": "Bearer your_admin_token_here"
+      }
     }
+  }
+}
 ```
 
-**✅ Critical**: Always use explicit `name` and `description` in decorators (see [SPEC.md](SPEC.md) Rule #0)
+Then restart Claude Desktop.
 
-### Step 3: Add Resources (Optional)
+### From MCPJam (Direct Testing)
 
-```python
-# server/resources/my_resource.py
-from mcp_app import mcp
+1. Open MCPJam
+2. Connect to: `http://localhost:8200/mcp`
+3. Set Authorization header: `Bearer your_admin_token_here`
+4. Use available tools
 
-@mcp.resource(
-    uri="info://my-resource",
-    name="My Resource",
-    description="Description of what this resource provides"
-)
-def my_resource():
-    """Provide context or information."""
-    return "Resource content here"
+### Example: Analyze a Bug
+
+```
+Please analyze bug #123 in repository owner/repo-name
 ```
 
-### Step 4: Add Prompts (Optional)
-
-```python
-# server/prompts/my_prompt.py
-from mcp_app import mcp
-
-@mcp.prompt(
-    name="my_prompt",
-    description="Description of what guidance this prompt provides"
-)
-def my_prompt(context: str):
-    """Provide contextual guidance."""
-    return f"""You are helping with {context}.
-
-Follow these guidelines:
-1. Step one
-2. Step two
-"""
-```
-
-### Step 5: Configure
-
-Edit `server/config/settings.yaml`:
-
-```yaml
-mcp:
-  name: "My MCP Server"
-  version: "1.0.0"
-  description: "What your MCP does"
-
-# Your custom configuration
-your_service:
-  api_key: "${YOUR_API_KEY}"  # From .env
-  endpoint: "https://api.example.com"
-  timeout: 30
-
-database:
-  host: "${DB_HOST:localhost}"
-  port: "${DB_PORT:5432}"
-```
-
-### Step 6: Test
-
-```bash
-# Run tests
-cd tests
-pip install -r requirements.txt
-pytest -v
-
-# Test your tool manually
-docker-compose up -d
-docker-compose logs -f
-```
+MacGyver will:
+1. Fetch the GitHub issue
+2. Calculate quality and complexity scores
+3. Determine if it's fixable, trash, or too complex
+4. Return detailed analysis with confidence score
 
 ---
 
-## 📚 Knowledge Base Setup
+## 📚 Available Tools
 
-The knowledge base provides LLM-queryable documentation.
+### All Roles (Viewer, Developer, Admin)
 
-### Why Use It?
+**`list_allowed_repositories`**
+- Lists all repositories MacGyver can work with
+- Shows permissions and capabilities for each repository
+- No parameters required
 
-- ✅ **Never goes stale** - Documentation updates with code
-- ✅ **LLM-accessible** - Built-in help tools for querying
-- ✅ **Maintainable** - Just edit markdown files
-- ✅ **Version-controlled** - Docs live with code
+**`check_repository_access(repository)`**
+- Checks if a specific repository is allowed
+- Returns permissions and capabilities
+- Parameters:
+  - `repository` (string): Repository in 'owner/repo' format
 
-### Files to Create
+**`list_knowledge_base_topics()`**
+- Lists available documentation topics
+- Returns help topics for learning about MacGyver
 
-1. **`overview.md`** - Copy from `_TEMPLATE_overview.md`
-   - What the MCP does
-   - When to use it
-   - Available tools
-   - Security & auth
+**`get_knowledge_base_content(topic)`**
+- Reads specific documentation
+- Parameters:
+  - `topic` (string): Topic name (e.g., "overview", "workflows")
 
-2. **`workflows.md`** - Step-by-step guides
-   - Common task workflows
-   - Example conversations
-   - Tool combinations
+### Developer & Admin Roles
 
-3. **`architecture.md`** - How it works
-   - Internal design
-   - Data flow diagrams (Mermaid)
-   - Configuration impact
+**`analyze_bug(repository, issue_number)`**
+- Analyzes a GitHub issue for fixability
+- Returns: decision, confidence, quality score, complexity score, summary
+- Parameters:
+  - `repository` (string): Repository in 'owner/repo' format
+  - `issue_number` (int): GitHub issue number
+- Stores analysis in database
 
-4. **`troubleshooting.md`** - Error solutions
-   - Common errors
-   - Causes and fixes
-   - Debugging tips
+**`analyze_feature(repository, issue_number)`** *[Coming in Phase 3]*
+- Analyzes feature requests for feasibility
+- Generates high-level design
+- Parameters: same as analyze_bug
 
-5. **`tools/tool_name.md`** - Per-tool docs
-   - Copy from `_TEMPLATE_tool_doc.md`
-   - Parameters, outputs, examples
-   - Real-world usage scenarios
+### Admin Only
 
-### Accessing from LLMs
+**`fix_bug(repository, issue_number, approved)`** *[Coming in Phase 2]*
+- Autonomously fixes a bug and creates pull request
+- Requires explicit approval
+- Parameters:
+  - `repository` (string): Repository in 'owner/repo' format
+  - `issue_number` (int): GitHub issue number
+  - `approved` (bool): Must be `true` to proceed
+- Returns: PR URL and fix details
 
-The `help_tools.py` provides two tools:
-
-```python
-# List available documentation
-list_knowledge_base_topics()
-
-# Read specific documentation
-get_knowledge_base_content(topic="overview")
-get_knowledge_base_content(topic="workflows")
-get_knowledge_base_content(topic="tool:my_tool_name")
-```
-
----
-
-## 🎯 Feedback System (Optional)
-
-This template includes an **optional** interactive feedback system that allows users to report bugs, request features, and suggest improvements directly through the MCP.
-
-**Status:** ⚠️ Disabled by default - requires configuration to enable
-
-### Features
-
-- ✅ **Interactive Quality Checking** - Analyzes feedback clarity, suggests improvements
-- ✅ **Multi-Level Rate Limiting** - Per-user and per-team limits to prevent spam
-- ✅ **GitHub Integration** - Automatically creates GitHub issues
-- ✅ **Admin Dashboard** - View feedback stats, submissions, and blocks
-- ✅ **LLM-Powered Improvement** - Help users rewrite unclear feedback
-
-### Quick Enable
-
-1. **Edit `server/config/settings.yaml`:**
-```yaml
-feedback:
-  enabled: true  # Change from false to true
-  github:
-    repo: "YOUR_USERNAME/YOUR_REPO"
-    maintainer: "YOUR_GITHUB_USERNAME"
-```
-
-2. **Set GitHub token in `.env`:**
-```bash
-GITHUB_TOKEN=github_pat_YOUR_TOKEN_HERE
-```
-
-3. **Restart server:**
-```bash
-docker-compose restart
-```
-
-### Documentation
-
-See [FEEDBACK_SETUP_GUIDE.md](FEEDBACK_SETUP_GUIDE.md) for:
-- Complete configuration options
-- Rate limiting customization
-- Admin tools usage
-- Quality checking details
-- Testing procedures
-- Troubleshooting guide
-
-### Available Tools (When Enabled)
-
-**User Tools:**
-- `report_mcp_issue_interactive` - Report bugs, features, improvements
-- `improve_my_feedback` - Get help improving unclear feedback
-- `search_mcp_issues` - Search existing GitHub issues
-
-**Admin Tools (require admin API key):**
-- `get_feedback_dashboard` - View complete feedback dashboard
-- `get_github_issues_summary` - See GitHub issues created from feedback
-- `get_feedback_by_client` - View specific team's feedback
+**`get_code_index(repository, layer)`** *[Coming in Phase 4]*
+- Loads code knowledge base for repository
+- 5 layers: quick_nav, components, dependencies, patterns, history
+- Parameters:
+  - `repository` (string): Repository in 'owner/repo' format
+  - `layer` (string): Which layer to load (default: "all")
 
 ---
 
-## 🌐 Traefik Gateway Integration
+## 🏗️ Project Structure
 
-This template is ready for Traefik gateway integration (labels are commented out).
-
-### Without Traefik (Default)
-
-Direct port binding - each MCP on its own port:
-
-```yaml
-# docker-compose.yml (current state)
-services:
-  template_mcp:
-    ports:
-      - "8100:8000"  # Direct port binding
 ```
-
-Access: `http://localhost:8100/`
-
-### With Traefik (Path-based Routing)
-
-All MCPs through single gateway with path prefixes:
-
-**1. Enable Traefik in `.env`**:
-```bash
-USE_TRAEFIK=true
-MCP_NAME=template-mcp
-```
-
-**2. Edit `docker-compose.yml`**:
-```yaml
-services:
-  template_mcp:
-    # Comment out ports
-    # ports:
-    #   - "8100:8000"
-    
-    networks:
-      - mcp_network  # Uncomment this
-    
-    labels:  # Uncomment all labels
-      - "traefik.enable=true"
-      - "traefik.http.routers.template-mcp.rule=PathPrefix(`/template-mcp`)"
-      # ... etc
-```
-
-**3. Start gateway first**:
-```bash
-cd ../mcp-gateway
-docker-compose up -d
-
-cd ../template_mcp
-docker-compose up -d
-```
-
-Access: `http://localhost:8000/template-mcp/`
-
-### Traefik Benefits
-
-- ✅ **Single entry point** - All MCPs through one gateway
-- ✅ **Path-based routing** - `/mcp1`, `/mcp2`, etc.
-- ✅ **Load balancing** - Distribute requests
-- ✅ **Health checks** - Automatic unhealthy instance removal
-- ✅ **TLS termination** - HTTPS at gateway
-
----
-
-## 💻 Development Guide
-
-### Hot Reload
-
-The server automatically reloads when code changes:
-
-```bash
-# Start with hot reload (default)
-docker-compose up -d
-
-# Edit a tool
-nano server/tools/my_tool.py
-
-# Changes automatically detected and server reloads!
-# Check logs to see reload:
-docker-compose logs -f
-```
-
-### Adding Dependencies
-
-```bash
-# Add to requirements.txt
-echo "requests==2.31.0" >> server/requirements.txt
-
-# Rebuild container
-docker-compose up -d --build
-```
-
-### Debugging
-
-```bash
-# View logs
-docker-compose logs -f
-
-# View specific log levels
-docker-compose logs -f | grep ERROR
-
-# Enter container
-docker-compose exec template_mcp bash
-
-# Check what's loaded
-curl http://localhost:8100/version
-```
-
-### Configuration Hierarchy
-
-1. **Default**: `server/config/settings.yaml`
-2. **Environment override**: `server/config/settings.{ENV}.yaml`
-3. **Environment variables**: `.env` file
-
-Example:
-```bash
-# Set environment
-ENV=prod
-
-# Loads: settings.yaml + settings.prod.yaml
-# Then applies .env variables
+macgyver_mcp/
+├── .env                              # Environment variables (git-ignored)
+├── .env.example                      # Environment template
+├── docker-compose.yml                # Docker orchestration
+├── Dockerfile                        # Container definition
+├── ROADMAP.md                        # Development phases and features
+├── README.md                         # This file
+│
+├── server/                           # Python application
+│   ├── server.py                     # Starlette app + middleware
+│   ├── mcp_app.py                    # FastMCP instance
+│   ├── config.py                     # Configuration loader
+│   ├── auth_middleware.py            # API key authentication
+│   │
+│   ├── config/
+│   │   └── settings.yaml             # MacGyver configuration
+│   │
+│   ├── tools/                        # MCP Tools (auto-discovered)
+│   │   ├── bug_analyzer.py           # ✅ Bug analysis (fully functional)
+│   │   ├── bug_fixer.py              # 🚧 Bug fixing (Phase 2)
+│   │   ├── feature_analyzer.py       # 📋 Feature analysis (Phase 3)
+│   │   ├── code_index.py             # 📋 Code knowledge base (Phase 4)
+│   │   ├── repository_info.py        # ✅ Repository configuration tools
+│   │   ├── tool_auth.py              # Role-based access control decorator
+│   │   └── help_tools.py             # Knowledge base access
+│   │
+│   ├── migrations/                   # Database migrations
+│   │   ├── 000_create_user.sql       # Creates macgyver user
+│   │   └── 001_macgyver_schema.sql   # Creates schema and tables
+│   │
+│   └── utils/                        # Utility modules
+│       ├── import_utils.py           # Tool auto-discovery
+│       ├── config_validator.py       # Configuration validation
+│       ├── request_logging.py        # Request logging
+│       └── rate_limiting.py          # Rate limiting middleware
+│
+├── tests/                            # Test suite
+│   ├── run_tests.py                  # Test runner
+│   ├── conftest.py                   # Pytest configuration
+│   ├── unit/                         # Unit tests (fast, isolated)
+│   ├── integration/                  # Integration tests (MCP protocol)
+│   │   ├── test_macgyver.py          # Comprehensive MCP test
+│   │   ├── test_macgyver_simple.py   # Simple HTTP test
+│   │   └── test_repository_info.py   # Repository info tools test
+│   ├── regression/                   # Regression tests (prevent known bugs)
+│   │   └── test_return_type_annotation_bug.py
+│   └── debug/                        # Debug files (not automated)
+│
+└── scripts/                          # Utility scripts
+    └── setup_database.py             # Database initialization
 ```
 
 ---
 
 ## 🧪 Testing
 
-### Unit Tests
+MacGyver has a comprehensive test suite organized by category:
 
+### Regression Tests
+**Purpose**: Prevent known bugs from returning.
 ```bash
-cd tests
-pip install -r requirements.txt
-
-# Run all tests
-pytest -v
-
-# Run specific test
-pytest test_example_tool.py -v
-
-# With coverage
-pytest --cov=server --cov-report=html
+python tests/run_tests.py --regression
 ```
+
+**Current Tests**:
+- `test_return_type_annotation_bug.py` - Ensures no tool functions have return type annotations (breaks MCPJam compatibility)
 
 ### Integration Tests
-
+**Purpose**: Test MCP protocol, authentication, tool execution.
 ```bash
-# Start server
-docker-compose up -d
-
-# Run integration tests
-pytest tests/integration/ -v
+python tests/run_tests.py --integration
 ```
 
-### Manual Testing
+**Current Tests**:
+- `test_macgyver_simple.py` - Health, auth, tools, RBAC
+- `test_repository_info.py` - Repository configuration tools
 
+### Unit Tests
+**Purpose**: Fast, isolated tests for individual components.
 ```bash
-# Health check
-curl http://localhost:8100/healthz
-
-# Deep health
-curl http://localhost:8100/health/deep | jq
-
-# List knowledge base
-curl http://localhost:8100/mcp -X POST \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_knowledge_base_topics"}}'
+python tests/run_tests.py --unit
 ```
 
----
+**Status**: 🚧 To be added in future phases
 
-## 🚀 Deployment
-
-### Docker Deployment
-
+### Run All Tests
 ```bash
-# Production build
-ENV=prod docker-compose up -d --build
+# All tests
+python tests/run_tests.py
 
-# Check status
-docker-compose ps
-
-# View prod logs
-docker-compose logs -f
+# Quick tests (unit + regression, no integration)
+python tests/run_tests.py --quick
 ```
 
-### Environment-Specific Config
-
-Create `server/config/settings.prod.yaml`:
-
-```yaml
-mcp:
-  name: "My MCP (Production)"
-  
-logging:
-  level: "WARNING"
-  format: "json"
-  
-rate_limiting:
-  enabled: true
-  max_requests: 100
-  window_seconds: 60
-```
-
-### Health Checks
-
-Configure your orchestrator to use:
-
-- **Liveness**: `GET /healthz` - Simple "OK" response
-- **Readiness**: `GET /health/deep` - Checks dependencies
-
-Example Kubernetes:
-```yaml
-livenessProbe:
-  httpGet:
-    path: /healthz
-    port: 8000
-  initialDelaySeconds: 10
-  periodSeconds: 30
-
-readinessProbe:
-  httpGet:
-    path: /health/deep
-    port: 8000
-  initialDelaySeconds: 5
-  periodSeconds: 10
-```
+See `tests/README.md` for detailed testing documentation.
 
 ---
 
-## 🤖 For LLMs
+## 📖 Documentation
 
-> **When an LLM is helping create a new MCP using this template:**
+- **[ROADMAP.md](ROADMAP.md)** - Development phases, features, and progress
+- **[REPOSITORY_CONFIGURATION.md](REPOSITORY_CONFIGURATION.md)** - Repository whitelisting guide
+- **[TOKEN_CONFIGURATION.md](TOKEN_CONFIGURATION.md)** - GitHub token setup guide
+- **[SETUP_STATUS.md](SETUP_STATUS.md)** - Initial setup and verification guide
+- **[tests/README.md](tests/README.md)** - Testing guide and regression testing
 
-### Critical Files to Read
+---
 
-1. **[SPEC.md](SPEC.md)** - Complete technical specification
-   - Mandatory patterns
-   - Critical rules (especially Rule #0)
-   - File structure requirements
-   - Best practices
+## 🐛 Known Issues & Workarounds
 
-2. **[server/server.py](server/server.py)** - BASE TEMPLATE
-   - Hot reload setup
-   - Auto-discovery
-   - Middleware configuration
-   - 💡 Modify if you need custom middleware or startup logic
+### Return Type Annotation Bug (FIXED)
+**Issue**: Tool functions with `-> Dict[str, Any]` returned empty values to MCPJam clients.
 
-3. **[server/mcp_app.py](server/mcp_app.py)** - BASE TEMPLATE
-   - FastMCP initialization
-   - Keep minimal by default
-   - 💡 Modify if you need custom MCP configuration
+**Root Cause**: FastMCP 2.x incompatibility with return type annotations.
 
-4. **[server/config.py](server/config.py)** - BASE TEMPLATE
-   - Configuration loading
-   - Environment handling
-   - 💡 Modify if you need custom config parsing
+**Solution**: Removed all return type annotations from `@mcp.tool` functions.
 
-### What to Customize
+**Regression Test**: `tests/regression/test_return_type_annotation_bug.py` ensures this doesn't happen again.
 
-✅ **ALWAYS CUSTOMIZE**:
-- `server/config/settings.yaml` - User's configuration
-- `server/tools/*.py` - User's tools (follow SPEC.md Rule #0!)
-- `server/knowledge_base/*.md` - Documentation
-- `README.md` - Update this file with user's MCP details
-- `.env` - User's environment variables
+### PostgreSQL Config Warnings (FIXED)
+**Issue**: Warnings about missing POSTGRES_* environment variables on startup.
 
-⭐ **USE AS BASE (modify if needed)**:
-- `server/server.py` - Core infrastructure (works well as-is, but can customize middleware/startup)
-- `server/mcp_app.py` - FastMCP setup (minimal by default, extend if needed)
-- `server/config.py` - Config loader (handles YAML/env, extend for custom parsing)
-- `server/utils/*.py` - Utility functions (extend with your own helpers)
+**Root Cause**: Unused `database:` section in settings.yaml from template_mcp.
 
-### Knowledge Base Setup
+**Solution**: Removed entire `database:` section. MacGyver uses its own dedicated tables in the `macgyver` schema.
 
-Always create these files by copying templates:
+---
 
+## 🗺️ Roadmap
+
+**Phase 0** ✅ Foundation & Authentication
+**Phase 1** ✅ Bug Analysis & Repository Access (Current)
+**Phase 2** 🚧 Bug Fixing Implementation (In Progress)
+**Phase 3** 📋 Feature Analysis
+**Phase 4** 📋 Code Knowledge Base
+**Phase 5** 📋 Advanced Features (ML, notifications, dashboard)
+
+See [ROADMAP.md](ROADMAP.md) for detailed phase plans.
+
+---
+
+## 🤝 Contributing
+
+### Adding New Tools
+
+1. Create `server/tools/your_tool.py`
+2. Use the correct decorator pattern:
+   ```python
+   from mcp_app import mcp
+   from tools.tool_auth import require_roles
+
+   @mcp.tool(
+       name="your_tool_name",
+       description="Clear description of what this tool does"
+   )
+   @require_roles(['admin'])  # or ['developer', 'admin'], etc.
+   def your_tool(param: str):  # NO return type annotation!
+       """Tool implementation."""
+       return {"result": "value"}
+   ```
+3. **CRITICAL**: Do NOT add return type annotations (breaks MCPJam)
+4. Add tests: `tests/integration/test_your_tool.py`
+5. Update ROADMAP.md with progress
+
+### Adding Regression Tests
+
+When you fix a bug:
+
+1. Create `tests/regression/test_<bug_name>.py`
+2. Document the bug in the file docstring (problem, root cause, solution)
+3. Write a test that would have caught the bug
+4. Ensure the test passes with your fix
+
+See `tests/README.md` for detailed guidelines.
+
+---
+
+## 📊 Database Schema
+
+MacGyver uses a dedicated PostgreSQL schema with the following tables:
+
+**`repositories`** - Tracked repositories
+- `id`, `full_name`, `last_analyzed_at`, `analysis_count`, `fix_count`
+
+**`bug_analyses`** - Bug analysis results
+- `id`, `repository_id`, `issue_number`, `decision`, `confidence`, `quality_score`, `complexity_score`, `summary`, `analyzed_at`
+
+**`fix_attempts`** - Audit trail for fixes
+- `id`, `analysis_id`, `status`, `pr_url`, `fix_approach`, `created_at`, `completed_at`, `error_message`
+
+**`feature_analyses`** - Feature analysis results (Phase 3)
+- `id`, `repository_id`, `issue_number`, `feasibility`, `effort_estimate`, `design_document`, `analyzed_at`
+
+**`code_index`** - 5-layer knowledge base (Phase 4)
+- `id`, `repository_id`, `index_data` (JSONB), `last_indexed_at`, `commit_hash`
+
+**`rate_limits`** - Abuse prevention
+- `id`, `user_identifier`, `action`, `count`, `window_start`
+
+**Views**:
+- `bug_stats` - Analysis statistics by repository
+- `fix_stats` - Fix success rates
+
+---
+
+## 🔐 Security
+
+### Authentication
+- API key-based authentication
+- Three roles: viewer, developer, admin
+- Per-tool role restrictions
+- Rate limiting per action type
+
+### Repository Access
+- Whitelist-only access (no repository = no access)
+- Two permission levels: analyze_only, full
+- Per-repository GitHub tokens (not shared across repos)
+- Explicit approval required for bug fixes
+
+### GitHub Tokens
+- Use fine-grained personal access tokens
+- Minimum required permissions:
+  - **Analyze-only repos**: Read access to issues
+  - **Full access repos**: Read + Write access to code, PRs, issues
+
+---
+
+## 📞 Support
+
+### Troubleshooting
+
+**Connection refused**:
 ```bash
-# Overview
-cp server/knowledge_base/_TEMPLATE_overview.md server/knowledge_base/overview.md
+# Check MacGyver is running
+docker ps | grep macgyver_mcp
 
-# Tool documentation (for each tool)
-cp server/knowledge_base/_TEMPLATE_tool_doc.md server/knowledge_base/tools/user_tool.md
+# Check logs
+docker logs macgyver_mcp
+
+# Verify health endpoint
+curl http://localhost:8200/healthz
 ```
 
-### Traefik Integration
+**Authentication errors**:
+```bash
+# Verify tokens in .env
+cat .env | grep TOKEN
 
-Ask user: "Will this MCP use a Traefik gateway?"
-
-- **YES**: Uncomment labels in `docker-compose.yml`, set `USE_TRAEFIK=true` in `.env`
-- **NO**: Leave as-is (direct port binding)
-
-### Tool Pattern (CRITICAL)
-
-**ALWAYS use this pattern** (see SPEC.md Rule #0):
-
-```python
-@mcp.tool(
-    name="tool_name",  # ✅ REQUIRED - explicit name
-    description="..."  # ✅ REQUIRED - clear description
-)
-def tool_name(param: str):  # ✅ NOT async
-    """Docstring."""
-    return result  # ✅ Direct return
+# Restart after changing tokens
+docker-compose restart
 ```
 
-**NEVER use**:
-```python
-@mcp.tool()  # ❌ Empty decorator
-async def tool_name():  # ❌ Async
-    return {"result": ...}  # ❌ With type annotation
+**Tool not found**:
+```bash
+# Check server logs for tool loading errors
+docker logs macgyver_mcp | grep "Loading tools"
+
+# Verify tool files exist
+ls server/tools/
 ```
 
----
+### Getting Help
 
-## 📄 License
-
-MIT License - see [LICENSE](LICENSE) file
-
----
-
-## 🆘 Support
-
-- **Issues**: [GitHub Issues](https://github.com/yourusername/template_mcp/issues)
-- **Spec**: See [SPEC.md](SPEC.md) for detailed patterns
-- **Examples**: Check `server/tools/example_tool.py` for working examples
+1. Check [ROADMAP.md](ROADMAP.md) for feature status
+2. Review logs: `docker logs macgyver_mcp`
+3. Run tests: `docker exec macgyver_mcp python tests/run_tests.py`
+4. Check GitHub issues in your repository
 
 ---
 
-## ✅ Checklist: Creating Your MCP
+## 📝 License
 
-- [ ] Clone template and remove `.git` folder
-- [ ] Update `.env` with your MCP name and port
-- [ ] Customize `server/config/settings.yaml`
-- [ ] Create knowledge base documentation (copy from templates)
-- [ ] Add your tools to `server/tools/`
-- [ ] Document each tool in `knowledge_base/tools/`
-- [ ] Add resources/prompts if needed
-- [ ] Update this README with your MCP details
-- [ ] Decide on Traefik (yes/no) and configure accordingly
-- [ ] Write tests in `tests/`
-- [ ] Test locally: `docker-compose up -d`
-- [ ] Verify health: `curl http://localhost:PORT/healthz`
-- [ ] Update LICENSE with your information
-- [ ] Initialize new git repo and push
+MIT License - See LICENSE file for details.
 
 ---
 
-**Template Version**: 2.0  
-**Last Updated**: January 6, 2026  
-**FastMCP Version**: 2.x
+## 🙏 Acknowledgments
+
+Built with:
+- [FastMCP](https://github.com/jlowin/fastmcp) - MCP framework
+- [PyGithub](https://github.com/PyGithub/PyGithub) - GitHub API client
+- [PostgreSQL](https://www.postgresql.org/) - Database
+- [Starlette](https://www.starlette.io/) - ASGI framework
+
+---
+
+**MacGyver MCP** - Your autonomous GitHub assistant 🛠️

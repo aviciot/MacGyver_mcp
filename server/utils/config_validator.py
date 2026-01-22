@@ -36,11 +36,30 @@ def validate_config(config):
     
     # Validate authentication if enabled
     if config.is_authentication_enabled():
-        token = config.get_auth_token()
-        if not token:
-            errors.append("AUTH_ENABLED=true but AUTH_TOKEN is not set")
-        elif len(token) < 16:
-            warnings.append(f"AUTH_TOKEN is weak (only {len(token)} chars) - use at least 32 chars")
+        auth_type = config.get('security.authentication.type', 'token')
+
+        if auth_type == 'api_key':
+            # Validate API keys configuration
+            api_keys = config.get('security.api_keys', [])
+            if not api_keys or len(api_keys) == 0:
+                errors.append("AUTH_ENABLED=true with type=api_key but no API keys configured")
+            else:
+                for idx, key_config in enumerate(api_keys):
+                    token = key_config.get('token')
+                    role = key_config.get('role')
+                    if not token:
+                        warnings.append(f"API key #{idx+1} has no token configured")
+                    elif len(token) < 16:
+                        warnings.append(f"API key #{idx+1} ({role}) is weak (only {len(token)} chars)")
+                    if not role:
+                        errors.append(f"API key #{idx+1} has no role configured")
+        else:
+            # Legacy token authentication
+            token = config.get_auth_token()
+            if not token:
+                errors.append("AUTH_ENABLED=true but AUTH_TOKEN is not set")
+            elif len(token) < 16:
+                warnings.append(f"AUTH_TOKEN is weak (only {len(token)} chars) - use at least 32 chars")
     
     # Validate environment variables
     mcp_port_env = os.getenv('MCP_PORT')
