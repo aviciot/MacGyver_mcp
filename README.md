@@ -317,10 +317,6 @@ Layer 3 (Dependencies):
 - MacGyver learns: "caching" is a technical keyword
 - Next time → Uses dictionary (1ms) ⚡
 
-**Cost Optimization:**
-- Month 1: $3-6 (10% LLM fallback)
-- Month 3: <$1 (1% LLM fallback, 99% dictionary)
-
 ---
 
 ### Layer 5: Code Fetching + Context
@@ -558,13 +554,6 @@ Cache invalidation handled by:
 │ Circular Deps Detection │ 100%     │ 75%     │
 │ Semantic Search Match   │ 85-92%   │ 40-60%  │
 └─────────────────────────┴──────────┴─────────┘
-```
-
-### Cost Optimization (LLM Usage)
-```
-Month 1: $3-6   (10% LLM fallback, dictionary learning)
-Month 2: $1-3   (5% LLM fallback, dictionary growing)
-Month 3+: <$1   (1% LLM fallback, 99% dictionary hits)
 ```
 
 ---
