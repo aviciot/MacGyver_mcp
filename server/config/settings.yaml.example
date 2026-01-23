@@ -1,0 +1,110 @@
+# MacGyver MCP Configuration
+# ==========================
+# IMPORTANT: Copy this file to settings.yaml and fill in your values
+# DO NOT commit settings.yaml to git (it contains sensitive tokens)
+
+mcp:
+  name: "MacGyver MCP"
+  version: "1.0.0"
+  description: "Autonomous code intelligence system for bug fixing and feature analysis"
+
+server:
+  host: "0.0.0.0"
+  port: 8000
+  version: "1.0.0"
+
+# MacGyver-specific configuration
+# Note: MacGyver has its own dedicated tables in PostgreSQL macgyver schema:
+#   - bug_analyses, fix_attempts, repositories, code_index, feature_analyses, rate_limits, keyword_dictionary
+# These are accessed directly by tools, not via a "database" config section
+macgyver:
+  # Repository Whitelist - ONLY these repos are allowed
+  allowed_repositories:
+    # Example: Full access (analyze + fix)
+    - repository: "owner/repository-name"
+      permissions: "full"
+      github_token: "${GITHUB_TOKEN}"  # Token with WRITE access (from .env)
+      description: "Your repository description"
+
+    - repository: "owner/another-repo"
+      permissions: "analyze_only"
+      github_token: "${GITHUB_READONLY_TOKEN}"  # Token with READ access (from .env)
+      description: "Another repository - analysis only"
+
+    # Example: Read-only (analyze only)
+    # - repository: "facebook/react"
+    #   permissions: "analyze_only"
+    #   github_token: "${GITHUB_PUBLIC_TOKEN}"  # Token with READ access (or use default)
+    #   description: "React - analysis only"
+    #
+    # Note: If github_token is not specified, uses GITHUB_TOKEN environment variable
+
+  filtering:
+    quality_threshold: 3.0
+    complexity_threshold: 7.0
+    auto_reject_trash: false
+    auto_reject_complex: false
+
+  approval:
+    required: true
+    timeout_seconds: 3600
+
+  rate_limits:
+    fixes_per_hour: 5
+    analyses_per_hour: 20
+    per_user: true
+
+  testing:
+    method: "github_actions"
+    timeout_seconds: 300
+    required: true
+
+  github:
+    default_branch: "main"
+    pr_labels: ["auto-generated", "macgyver"]
+    create_branch_prefix: "macgyver/fix-"
+
+  knowledge_base:
+    enabled: true
+    cache_ttl_hours: 24
+    auto_update: true
+    incremental_updates: true
+
+# Security & Authentication
+security:
+  authentication:
+    enabled: true
+    type: "api_key"
+
+  api_keys:
+    - token: "${ADMIN_TOKEN}"
+      role: "admin"
+      name: "Admin User"
+
+    - token: "${DEV_TOKEN_1}"
+      role: "developer"
+      name: "Developer Team"
+
+    - token: "${VIEWER_TOKEN}"
+      role: "viewer"
+      name: "Viewer"
+
+# Disable feedback system (optional feature)
+feedback:
+  enabled: false
+
+# Logging
+logging:
+  level: "INFO"
+  format: "text"
+
+# Debug Settings (for development/profiling)
+debug:
+  # Enable detailed tracing for code search efficiency
+  trace_code_search: true
+  # Log performance metrics for each operation
+  trace_performance: true
+  # Log GitHub API calls
+  trace_github_api: false
+  # Log indexing details
+  trace_indexing: false

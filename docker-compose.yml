@@ -1,0 +1,86 @@
+version: '3.8'
+
+services:
+  macgyver_mcp:
+    build: .
+    container_name: ${MCP_CONTAINER_NAME:-macgyver_mcp}
+    # Direct port binding (disabled when using Traefik)
+    # Uncomment if NOT using Traefik gateway
+    ports:
+      - "${MCP_PORT:-8200}:8000"
+
+    environment:
+      - MCP_PORT=8000
+      - MCP_NAME=${MCP_NAME:-macgyver-mcp}
+      - AUTH_ENABLED=${AUTH_ENABLED:-true}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+
+      # PostgreSQL Connection
+      - POSTGRES_HOST=${POSTGRES_HOST:-localhost}
+      - POSTGRES_PORT=${POSTGRES_PORT:-5435}
+      - POSTGRES_DB=${POSTGRES_DB:-omni}
+      - POSTGRES_USER=${POSTGRES_USER:-macgyver}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-macgyver}
+      - POSTGRES_SCHEMA=${POSTGRES_SCHEMA:-macgyver}
+
+      # GitHub API
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
+
+      # Authentication Tokens
+      - ADMIN_TOKEN=${ADMIN_TOKEN:-}
+      - DEV_TOKEN_1=${DEV_TOKEN_1:-}
+      - VIEWER_TOKEN=${VIEWER_TOKEN:-}
+    
+    # Volumes disabled - using packages installed in Docker
+    # volumes:
+    #   - ./server:/app:ro
+
+    networks:
+      - default
+      - mcp-gateway-net
+    
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    
+    restart: unless-stopped
+
+    # ========================================
+    # TRAEFIK LABELS
+    # ========================================
+    labels:
+      - "traefik.enable=${USE_TRAEFIK:-false}"
+
+      # HTTP Router
+      - "traefik.http.routers.macgyver-mcp.rule=PathPrefix(`/macgyver-mcp`)"
+      - "traefik.http.routers.macgyver-mcp.entrypoints=web"
+
+      # Strip prefix middleware
+      - "traefik.http.routers.macgyver-mcp.middlewares=macgyver-mcp-strip"
+      - "traefik.http.middlewares.macgyver-mcp-strip.stripprefix.prefixes=/macgyver-mcp"
+
+      # Service
+      - "traefik.http.services.macgyver-mcp.loadbalancer.server.port=8000"
+      - "traefik.http.services.macgyver-mcp.loadbalancer.healthcheck.path=/healthz"
+      - "traefik.http.services.macgyver-mcp.loadbalancer.healthcheck.interval=10s"
+
+      # App metadata
+      - "app.name=macgyver-mcp"
+      - "app.environment=dev-mcp"
+      - "app.description=MacGyver MCP - Autonomous code intelligence for bug fixing and feature analysis"
+      - "app.role=mcp"
+      - "app.statefulness=stateless"
+      - "app.scale=scalable"
+
+# ========================================
+# NETWORKS
+# ========================================
+networks:
+  default:
+    driver: bridge
+  mcp-gateway-net:
+    external: true
+    name: mcp-gateway-net
